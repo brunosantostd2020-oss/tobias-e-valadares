@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tobias e Valadares — Agendamento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Lato:wght@300;400;700&display=swap" rel="stylesheet"/>
+
+<!-- ============================================================
+     FIREBASE CONFIG — SUBSTITUA OS VALORES ABAIXO PELOS SEUS
+     Siga o guia PASSO_A_PASSO.txt para obter essas informações
+     ============================================================ -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // 🔴 SUBSTITUA AQUI COM SUAS CREDENCIAIS DO FIREBASE:
+  const firebaseConfig = {
+    apiKey: AIzaSyDiXk1FF5_FLdLgOJQid6d08O3d1Z6LUhg,
+    authDomain: tobias-e-valadares.firebaseapp.com,
+    projectId: tobias-e-valadares,
+    storageBucket: tobias-e-valadares.firebasestorage.app,
+    messagingSenderId:276872626495,
+    appId: 1:276872626495:web:8889d43931a8b093be938a
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // ─── DB helpers ───────────────────────────────────────────────
+  async function getDB() {
+    try {
+      const slotsSnap = await getDocs(collection(db, "slots"));
+      const apptsSnap = await getDocs(collection(db, "appointments"));
+      const slots = {};
+      slotsSnap.forEach(d => { slots[d.id] = d.data().times || []; });
+      const appointments = [];
+      apptsSnap.forEach(d => appointments.push({ ...d.data(), _docId: d.id }));
+      return { slots, appointments };
+    } catch(e) {
+      console.error("Erro ao carregar dados:", e);
+      return { slots: {}, appointments: [] };
+    }
+  }
+
+  async function saveSlotsToDB(dateKey, times) {
+    await setDoc(doc(db, "slots", dateKey), { times });
+  }
+
+  async function deleteSlotFromDB(dateKey) {
+    await deleteDoc(doc(db, "slots", dateKey));
+  }
+
+  async function addAppointmentToDB(appt) {
+    const ref = await addDoc(collection(db, "appointments"), appt);
+    return ref.id;
+  }
+
+  async function deleteAppointmentFromDB(docId) {
+    await deleteDoc(doc(db, "appointments", docId));
+  }
+
+  // Expõe para o escopo global
+  window._fbGetDB = getDB;
+  window._fbSaveSlots = saveSlotsToDB;
+  window._fbDeleteSlot = deleteSlotFromDB;
+  window._fbAddAppt = addAppointmentToDB;
+  window._fbDeleteAppt = deleteAppointmentFromDB;
+  window._firebaseReady = true;
+  document.dispatchEvent(new Event('firebaseReady'));
+</script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Lato:wght@300;400;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold: #B8960C;
+    --gold-light: #D4AF37;
+    --gold-pale: #F5ECC8;
+    --navy: #1A2744;
+    --navy-mid: #243660;
+    --navy-light: #2E4070;
+    --cream: #FAFAF7;
+    --white: #FFFFFF;
+    --gray-100: #F4F4F2;
+    --gray-200: #E8E8E4;
+    --gray-400: #9A9A94;
+    --gray-600: #6B6B65;
+    --gray-800: #3A3A36;
+    --danger: #C0392B;
+    --success: #1A6B3C;
+    --font-display: 'Playfair Display', serif;
+    --font-body: 'Lato', sans-serif;
+  }
+
+  body { font-family: var(--font-body); background: var(--cream); color: var(--gray-800); }
+  .app { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* Loading overlay */
+  #loadingOverlay {
+    position: fixed; inset: 0;
+    background: var(--navy);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px;
+    z-index: 9999;
+    transition: opacity 0.4s;
+  }
+  #loadingOverlay .spin {
+    width: 48px; height: 48px;
+    border: 4px solid rgba(212,175,55,0.3);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  #loadingOverlay p { color: var(--gold-light); font-size: 14px; letter-spacing: 1px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .header {
+    background: var(--navy);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 3px solid var(--gold);
+    min-height: 72px;
+  }
+  .header-brand { display: flex; align-items: center; gap: 14px; }
+  .header-logo {
+    width: 44px; height: 44px; background: var(--gold);
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-weight: 700; font-size: 16px;
+    color: var(--navy); letter-spacing: 1px;
+  }
+  .header-title { font-family: var(--font-display); color: var(--white); font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }
+  .header-subtitle { font-size: 11px; color: var(--gold-light); letter-spacing: 2px; text-transform: uppercase; font-weight: 300; }
+  .header-nav { display: flex; gap: 4px; }
+  .nav-btn {
+    padding: 8px 16px; border-radius: 6px; border: 1px solid transparent;
+    font-family: var(--font-body); font-size: 13px; font-weight: 700;
+    letter-spacing: 0.5px; cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+  }
+  .nav-btn.active { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+  .nav-btn:not(.active) { background: transparent; color: var(--gold-light); border-color: rgba(212,175,55,0.3); }
+  .nav-btn:not(.active):hover { background: rgba(212,175,55,0.1); border-color: var(--gold-light); }
+
+  .view { display: none; padding: 2rem; }
+  .view.active { display: block; }
+
+  .page-title { font-family: var(--font-display); font-size: 26px; font-weight: 600; color: var(--navy); margin-bottom: 0.25rem; }
+  .page-sub { font-size: 13px; color: var(--gray-400); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2rem; }
+
+  .card { background: var(--white); border: 1px solid var(--gray-200); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+  .card-title {
+    font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--navy);
+    margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--gray-200);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title .dot { width: 8px; height: 8px; background: var(--gold); border-radius: 50%; flex-shrink: 0; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+
+  .stat-card {
+    background: var(--white); border: 1px solid var(--gray-200);
+    border-radius: 10px; padding: 1.25rem; display: flex; flex-direction: column; gap: 4px;
+  }
+  .stat-label { font-size: 11px; color: var(--gray-400); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+  .stat-value { font-family: var(--font-display); font-size: 28px; font-weight: 600; color: var(--navy); }
+  .stat-sub { font-size: 12px; color: var(--gray-400); }
+  .stat-card.gold { border-left: 4px solid var(--gold); }
+  .stat-card.navy { border-left: 4px solid var(--navy); }
+  .stat-card.green { border-left: 4px solid var(--success); }
+
+  label { display: block; font-size: 12px; font-weight: 700; color: var(--gray-600); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  input, select, textarea {
+    width: 100%; padding: 10px 14px; border: 1px solid var(--gray-200); border-radius: 8px;
+    font-family: var(--font-body); font-size: 14px; color: var(--gray-800); background: var(--cream);
+    outline: none; margin-bottom: 1rem; transition: border 0.2s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--gold); background: var(--white); box-shadow: 0 0 0 3px rgba(184,150,12,0.1); }
+  textarea { min-height: 80px; resize: vertical; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 10px 20px; border-radius: 8px; font-family: var(--font-body); font-size: 13px;
+    font-weight: 700; letter-spacing: 0.5px; cursor: pointer; border: none; transition: all 0.2s; text-transform: uppercase;
+  }
+  .btn-primary { background: var(--navy); color: var(--white); }
+  .btn-primary:hover { background: var(--navy-mid); }
+  .btn-gold { background: var(--gold); color: var(--navy); }
+  .btn-gold:hover { background: var(--gold-light); }
+  .btn-outline { background: transparent; color: var(--navy); border: 1px solid var(--gray-200); }
+  .btn-outline:hover { border-color: var(--navy); background: var(--gray-100); }
+  .btn-danger { background: transparent; color: var(--danger); border: 1px solid rgba(192,57,43,0.3); font-size: 12px; padding: 6px 12px; }
+  .btn-danger:hover { background: rgba(192,57,43,0.05); }
+  .btn-sm { padding: 6px 12px; font-size: 11px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .slot { padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; border: 2px solid; cursor: pointer; transition: all 0.15s; text-align: center; }
+  .slot.available { background: var(--gold-pale); border-color: var(--gold); color: var(--navy); }
+  .slot.available:hover { background: var(--gold); }
+  .slot.booked { background: var(--gray-100); border-color: var(--gray-200); color: var(--gray-400); cursor: not-allowed; text-decoration: line-through; }
+  .slot.selected { background: var(--navy); border-color: var(--navy); color: var(--white); }
+
+  .appointment-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--gray-100); }
+  .appointment-item:last-child { border-bottom: none; }
+  .appt-time { background: var(--navy); color: var(--white); padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; min-width: 70px; text-align: center; font-family: var(--font-display); }
+  .appt-info { flex: 1; }
+  .appt-name { font-weight: 700; font-size: 14px; color: var(--gray-800); }
+  .appt-detail { font-size: 12px; color: var(--gray-400); }
+
+  .badge { padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+  .badge-gold { background: var(--gold-pale); color: #7A6200; }
+  .badge-green { background: rgba(26,107,60,0.1); color: var(--success); }
+  .badge-gray { background: var(--gray-100); color: var(--gray-400); }
+  .badge-red { background: rgba(192,57,43,0.1); color: var(--danger); }
+
+  .calendar-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+  .cal-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--navy); }
+  .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-header { text-align: center; font-size: 11px; font-weight: 700; color: var(--gray-400); text-transform: uppercase; padding: 4px 0; }
+  .cal-day {
+    text-align: center; padding: 8px 4px; border-radius: 8px; font-size: 13px;
+    cursor: pointer; transition: all 0.15s; border: 1px solid transparent;
+    color: var(--gray-800); min-height: 40px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .cal-day:hover { background: var(--gray-100); border-color: var(--gray-200); }
+  .cal-day.has-slots { font-weight: 700; color: var(--navy); }
+  .cal-day.has-slots::after { content: ''; width: 5px; height: 5px; background: var(--gold); border-radius: 50%; }
+  .cal-day.selected { background: var(--navy); color: var(--white) !important; border-color: var(--navy); }
+  .cal-day.selected::after { background: var(--gold); }
+  .cal-day.today { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+  .cal-day.empty { cursor: default; }
+  .cal-day.empty:hover { background: transparent; border-color: transparent; }
+  .cal-day.past { color: var(--gray-200); cursor: default; }
+  .cal-day.past:hover { background: transparent; border-color: transparent; }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .section-divider { height: 1px; background: var(--gray-200); margin: 1.5rem 0; }
+
+  .empty-state { text-align: center; padding: 3rem 1rem; color: var(--gray-400); }
+  .empty-state .icon { font-size: 40px; margin-bottom: 1rem; opacity: 0.4; }
+  .empty-state p { font-size: 14px; }
+
+  .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+  .tag { background: var(--navy); color: var(--white); padding: 4px 10px; border-radius: 20px; font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .tag-remove { cursor: pointer; opacity: 0.7; font-size: 14px; }
+  .tag-remove:hover { opacity: 1; }
+
+  .tab-bar { display: flex; gap: 0; border-bottom: 2px solid var(--gray-200); margin-bottom: 1.5rem; }
+  .tab { padding: 10px 20px; font-size: 13px; font-weight: 700; color: var(--gray-400); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; letter-spacing: 0.5px; text-transform: uppercase; transition: all 0.2s; }
+  .tab.active { color: var(--navy); border-bottom-color: var(--gold); }
+  .tab:hover:not(.active) { color: var(--gray-600); }
+
+  .alert { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 1rem; display: none; }
+  .alert.show { display: block; }
+  .alert-success { background: rgba(26,107,60,0.1); color: var(--success); border: 1px solid rgba(26,107,60,0.2); }
+  .alert-error { background: rgba(192,57,43,0.1); color: var(--danger); border: 1px solid rgba(192,57,43,0.2); }
+
+  .step-indicator { display: flex; align-items: center; gap: 0; margin-bottom: 2rem; }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--gray-400); flex: 1; }
+  .step.active { color: var(--navy); }
+  .step.done { color: var(--success); }
+  .step-num { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 2px solid var(--gray-200); color: var(--gray-400); flex-shrink: 0; }
+  .step.active .step-num { border-color: var(--navy); background: var(--navy); color: var(--white); }
+  .step.done .step-num { border-color: var(--success); background: var(--success); color: var(--white); }
+  .step-line { flex: 1; height: 2px; background: var(--gray-200); margin: 0 8px; }
+  .step-line.done { background: var(--success); }
+
+  .confirm-box { background: var(--navy); border-radius: 12px; padding: 2rem; color: var(--white); text-align: center; }
+  .confirm-box .icon { font-size: 48px; margin-bottom: 1rem; }
+  .confirm-box h3 { font-family: var(--font-display); font-size: 22px; margin-bottom: 0.5rem; }
+  .confirm-box p { color: rgba(255,255,255,0.7); font-size: 14px; }
+  .confirm-detail { background: rgba(255,255,255,0.1); border-radius: 8px; padding: 1rem; margin: 1.5rem 0; text-align: left; }
+  .confirm-detail div { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; }
+  .confirm-detail span:first-child { color: rgba(255,255,255,0.6); }
+  .confirm-detail span:last-child { font-weight: 700; color: var(--gold-light); }
+
+  .tipo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+  .tipo-opt { border: 2px solid var(--gray-200); border-radius: 10px; padding: 12px; cursor: pointer; transition: all 0.2s; text-align: center; }
+  .tipo-opt:hover { border-color: var(--gold); }
+  .tipo-opt.selected { border-color: var(--navy); background: var(--navy); color: var(--white); }
+  .tipo-opt .tipo-icon { font-size: 22px; margin-bottom: 4px; }
+  .tipo-opt .tipo-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .password-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--navy); padding: 2rem; }
+  .password-box { background: var(--white); border-radius: 16px; padding: 2.5rem; max-width: 380px; width: 100%; text-align: center; }
+  .password-box .logo { width: 60px; height: 60px; background: var(--navy); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 700; font-size: 20px; color: var(--gold); margin: 0 auto 1rem; }
+  .password-box h2 { font-family: var(--font-display); font-size: 22px; color: var(--navy); margin-bottom: 0.25rem; }
+  .password-box p { font-size: 13px; color: var(--gray-400); margin-bottom: 1.5rem; }
+
+  @media (max-width: 640px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+    .header-subtitle { display: none; }
+    .header-title { font-size: 15px; }
+    .view { padding: 1rem; }
+    .nav-btn { padding: 6px 10px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loadingOverlay">
+  <div class="spin"></div>
+  <p>Conectando ao sistema...</p>
+</div>
+
+<div class="app" id="app">
+
+  <div id="adminLoginScreen" class="password-screen" style="display:none;">
+    <div class="password-box">
+      <div class="logo">TV</div>
+      <h2>Painel Administrativo</h2>
+      <p>Digite a senha para acessar o painel do escritório</p>
+      <label>Senha de acesso</label>
+      <input type="password" id="adminPass" placeholder="••••••••" style="text-align:center; font-size:18px; letter-spacing:4px;" />
+      <div class="alert alert-error" id="passError">Senha incorreta. Tente novamente.</div>
+      <button class="btn btn-primary" onclick="loginAdmin()" style="width:100%">Entrar no Painel</button>
+      <p style="margin-top:1rem; font-size:11px; color:var(--gray-400);">Senha padrão: <strong>tv2024</strong></p>
+    </div>
+  </div>
+
+  <div id="mainApp" style="display:none; flex-direction:column; min-height:100vh;">
+    <header class="header">
+      <div class="header-brand">
+        <div class="header-logo">TV</div>
+        <div>
+          <div class="header-title">Tobias e Valadares</div>
+          <div class="header-subtitle">Advocacia &amp; Consultoria Jurídica</div>
+        </div>
+      </div>
+      <nav class="header-nav">
+        <button class="nav-btn active" onclick="showView('client')" id="navClient">Agendamento</button>
+        <button class="nav-btn" onclick="checkAdminAccess()" id="navAdmin">Área do Advogado</button>
+      </nav>
+    </header>
+
+    <main style="flex:1;">
+      <div class="view active" id="view-client">
+
+        <div id="clientStep1">
+          <div class="page-title">Agendar Consulta</div>
+          <p class="page-sub">Escritório Tobias e Valadares — Advocacia</p>
+          <div class="step-indicator">
+            <div class="step active" id="step1ind"><div class="step-num">1</div>Tipo e Data</div>
+            <div class="step-line" id="line1"></div>
+            <div class="step" id="step2ind"><div class="step-num">2</div>Horário</div>
+            <div class="step-line" id="line2"></div>
+            <div class="step" id="step3ind"><div class="step-num">3</div>Seus Dados</div>
+            <div class="step-line" id="line3"></div>
+            <div class="step" id="step4ind"><div class="step-num">4</div>Confirmação</div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="card">
+                <div class="card-title"><div class="dot"></div>Tipo de Consulta</div>
+                <div class="tipo-grid">
+                  <div class="tipo-opt selected" onclick="selectTipo(this,'Direito Civil')" data-tipo="Direito Civil"><div class="tipo-icon">⚖️</div><div class="tipo-label">Direito Civil</div></div>
+                  <div class="tipo-opt" onclick="selectTipo(this,'Direito Trabalhista')" data-tipo="Direito Trabalhista"><div class="tipo-icon">📋</div><div class="tipo-label">Trabalhista</div></div>
+                  <div class="tipo-opt" onclick="selectTipo(this,'Direito de Família')" data-tipo="Direito de Família"><div class="tipo-icon">🏠</div><div class="tipo-label">Família</div></div>
+                  <div class="tipo-opt" onclick="selectTipo(this,'Direito Empresarial')" data-tipo="Direito Empresarial"><div class="tipo-icon">🏢</div><div class="tipo-label">Empresarial</div></div>
+                  <div class="tipo-opt" onclick="selectTipo(this,'Direito Previdenciário')" data-tipo="Direito Previdenciário"><div class="tipo-icon">🛡️</div><div class="tipo-label">Previdenciário</div></div>
+                  <div class="tipo-opt" onclick="selectTipo(this,'Consulta Geral')" data-tipo="Consulta Geral"><div class="tipo-icon">💬</div><div class="tipo-label">Consulta Geral</div></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-title"><div class="dot"></div>Modalidade</div>
+                <div class="tipo-grid">
+                  <div class="tipo-opt selected" onclick="selectModalidade(this,'Presencial')" data-mod="Presencial"><div class="tipo-icon">🏛️</div><div class="tipo-label">Presencial</div></div>
+                  <div class="tipo-opt" onclick="selectModalidade(this,'Online (Videochamada)')" data-mod="Online"><div class="tipo-icon">💻</div><div class="tipo-label">Online</div></div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-title"><div class="dot"></div>Selecionar Data</div>
+                <div class="calendar-nav">
+                  <button class="btn btn-outline btn-sm" onclick="changeMonth(-1)">◀</button>
+                  <div class="cal-title" id="calMonthTitle"></div>
+                  <button class="btn btn-outline btn-sm" onclick="changeMonth(1)">▶</button>
+                </div>
+                <div class="calendar-grid">
+                  <div class="cal-header">Dom</div><div class="cal-header">Seg</div><div class="cal-header">Ter</div>
+                  <div class="cal-header">Qua</div><div class="cal-header">Qui</div><div class="cal-header">Sex</div><div class="cal-header">Sáb</div>
+                </div>
+                <div class="calendar-grid" id="calGrid" style="margin-top:4px;"></div>
+                <p id="noSlotsMsg" style="font-size:12px; color:var(--gray-400); text-align:center; margin-top:8px; display:none;">✓ Dias marcados com ponto dourado têm horários disponíveis</p>
+              </div>
+            </div>
+          </div>
+          <div id="slotSection" style="display:none;">
+            <div class="card">
+              <div class="card-title"><div class="dot"></div>Horários Disponíveis — <span id="selectedDateLabel"></span></div>
+              <div class="slot-grid" id="slotGrid"></div>
+            </div>
+          </div>
+          <div style="text-align:right; margin-top:1rem;">
+            <button class="btn btn-gold" onclick="goToStep2()" id="btnStep2" style="display:none;">Continuar → Meus Dados</button>
+          </div>
+        </div>
+
+        <div id="clientStep2" style="display:none;">
+          <div class="page-title">Seus Dados</div>
+          <p class="page-sub">Preencha para confirmar o agendamento</p>
+          <div class="step-indicator">
+            <div class="step done"><div class="step-num">✓</div>Tipo e Data</div>
+            <div class="step-line done"></div>
+            <div class="step done"><div class="step-num">✓</div>Horário</div>
+            <div class="step-line done"></div>
+            <div class="step active"><div class="step-num">3</div>Seus Dados</div>
+            <div class="step-line"></div>
+            <div class="step"><div class="step-num">4</div>Confirmação</div>
+          </div>
+          <div class="card">
+            <div class="card-title"><div class="dot"></div>Informações do Cliente</div>
+            <div class="form-row">
+              <div><label>Nome Completo *</label><input type="text" id="clientName" placeholder="Seu nome completo"/></div>
+              <div><label>CPF</label><input type="text" id="clientCPF" placeholder="000.000.000-00"/></div>
+            </div>
+            <div class="form-row">
+              <div><label>WhatsApp / Telefone *</label><input type="tel" id="clientPhone" placeholder="(00) 00000-0000"/></div>
+              <div><label>E-mail</label><input type="email" id="clientEmail" placeholder="seu@email.com"/></div>
+            </div>
+            <div><label>Breve Descrição do Caso (opcional)</label><textarea id="clientDesc" placeholder="Descreva brevemente o assunto da sua consulta..."></textarea></div>
+            <div class="alert alert-error" id="clientFormError"></div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+              <button class="btn btn-outline" onclick="backToStep1()">← Voltar</button>
+              <button class="btn btn-gold" onclick="confirmarAgendamento()" id="btnConfirm">Confirmar Agendamento ✓</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="clientStep3" style="display:none;">
+          <div class="confirm-box">
+            <div class="icon">✅</div>
+            <h3>Agendamento Confirmado!</h3>
+            <p>Seu agendamento foi registrado com sucesso.<br>Em breve entraremos em contato para confirmação.</p>
+            <div class="confirm-detail" id="confirmDetails"></div>
+            <p style="font-size:12px; margin-top:0.5rem; opacity:0.6;">Guarde estas informações. Em caso de dúvidas, entre em contato com o escritório.</p>
+          </div>
+          <div style="text-align:center; margin-top:1.5rem;">
+            <button class="btn btn-primary" onclick="novoAgendamento()">Fazer Novo Agendamento</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="view" id="view-admin">
+        <div class="page-title">Painel do Escritório</div>
+        <p class="page-sub">Tobias e Valadares — Gestão de Agendamentos</p>
+        <div class="grid-3" id="adminStats"></div>
+        <div class="section-divider"></div>
+        <div class="tab-bar">
+          <div class="tab active" onclick="switchAdminTab('agenda',this)">📅 Agenda</div>
+          <div class="tab" onclick="switchAdminTab('horarios',this)">⏰ Horários Disponíveis</div>
+          <div class="tab" onclick="switchAdminTab('todos',this)">📋 Todos Agendamentos</div>
+        </div>
+
+        <div id="adminTab-agenda">
+          <div class="grid-2">
+            <div>
+              <div class="card">
+                <div class="card-title"><div class="dot"></div>Calendário</div>
+                <div class="calendar-nav">
+                  <button class="btn btn-outline btn-sm" onclick="changeAdminMonth(-1)">◀</button>
+                  <div class="cal-title" id="adminCalTitle"></div>
+                  <button class="btn btn-outline btn-sm" onclick="changeAdminMonth(1)">▶</button>
+                </div>
+                <div class="calendar-grid">
+                  <div class="cal-header">Dom</div><div class="cal-header">Seg</div><div class="cal-header">Ter</div>
+                  <div class="cal-header">Qua</div><div class="cal-header">Qui</div><div class="cal-header">Sex</div><div class="cal-header">Sáb</div>
+                </div>
+                <div class="calendar-grid" id="adminCalGrid" style="margin-top:4px;"></div>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-title"><div class="dot"></div>Agendamentos — <span id="adminDayLabel">Selecione uma data</span></div>
+                <div id="adminDayList">
+                  <div class="empty-state"><div class="icon">📅</div><p>Clique em uma data no calendário para ver os agendamentos</p></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="adminTab-horarios" style="display:none;">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><div class="dot"></div>Adicionar Horários Disponíveis</div>
+              <label>Data</label>
+              <input type="date" id="newSlotDate"/>
+              <label>Horários (clique para selecionar)</label>
+              <div class="slot-grid" id="hourPicker"></div>
+              <div class="tag-list" id="selectedSlotTags"></div>
+              <button class="btn btn-gold" onclick="saveSlots()" style="width:100%" id="btnSaveSlots">Salvar Horários Disponíveis</button>
+              <div class="alert" id="slotSaveAlert"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><div class="dot"></div>Horários Cadastrados</div>
+              <div id="savedSlotsList"><div class="empty-state"><p>Nenhum horário cadastrado</p></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="adminTab-todos" style="display:none;">
+          <div class="card">
+            <div class="card-title"><div class="dot"></div>Todos os Agendamentos</div>
+            <div id="allApptsList"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:2rem; text-align:right;">
+          <button class="btn btn-outline btn-sm" onclick="logoutAdmin()">Sair do Painel</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const ADMIN_PASS = 'tv2024';
+let adminLoggedIn = false;
+let currentClientMonth, currentAdminMonth;
+let selectedTipo = 'Direito Civil';
+let selectedModalidade = 'Presencial';
+let selectedDate = null;
+let selectedSlot = null;
+let newSelectedHours = [];
+let cachedDB = null;
+
+// ─── Cache helpers (usa Firebase quando disponível) ────────────
+async function getDB() {
+  if (window._firebaseReady) {
+    const data = await window._fbGetDB();
+    cachedDB = data;
+    return data;
+  }
+  // Fallback localStorage
+  try {
+    const d = localStorage.getItem('tv_escritorio_db');
+    return d ? JSON.parse(d) : { slots: {}, appointments: [] };
+  } catch(e) { return { slots: {}, appointments: [] }; }
+}
+
+function showLoading(msg) {
+  const ov = document.getElementById('loadingOverlay');
+  ov.querySelector('p').textContent = msg || 'Carregando...';
+  ov.style.display = 'flex';
+  ov.style.opacity = '1';
+}
+
+function hideLoading() {
+  const ov = document.getElementById('loadingOverlay');
+  ov.style.opacity = '0';
+  setTimeout(() => ov.style.display = 'none', 400);
+}
+
+// ─── Init ──────────────────────────────────────────────────────
+async function init() {
+  currentClientMonth = new Date(); currentClientMonth.setDate(1);
+  currentAdminMonth = new Date(); currentAdminMonth.setDate(1);
+  showLoading('Conectando ao sistema...');
+  await new Promise(r => {
+    if (window._firebaseReady) { r(); return; }
+    document.addEventListener('firebaseReady', r, { once: true });
+    setTimeout(r, 5000); // timeout safety
+  });
+  hideLoading();
+  document.getElementById('mainApp').style.display = 'flex';
+  await renderClientCalendar();
+  buildHourPicker();
+}
+
+init();
+
+// ─── Auth ──────────────────────────────────────────────────────
+function checkAdminAccess() {
+  if (adminLoggedIn) { showView('admin'); }
+  else {
+    document.getElementById('mainApp').style.display = 'none';
+    document.getElementById('adminLoginScreen').style.display = 'flex';
+  }
+}
+
+function loginAdmin() {
+  const pass = document.getElementById('adminPass').value;
+  if (pass === ADMIN_PASS) {
+    adminLoggedIn = true;
+    document.getElementById('adminLoginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'flex';
+    showView('admin');
+  } else {
+    document.getElementById('passError').classList.add('show');
+  }
+}
+
+function logoutAdmin() {
+  adminLoggedIn = false;
+  showView('client');
+  document.getElementById('adminPass').value = '';
+  document.getElementById('passError').classList.remove('show');
+}
+
+document.getElementById('adminPass').addEventListener('keypress', e => { if (e.key === 'Enter') loginAdmin(); });
+
+// ─── Views ─────────────────────────────────────────────────────
+async function showView(v) {
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+  if (v === 'client') {
+    document.getElementById('navClient').classList.add('active');
+  } else {
+    document.getElementById('navAdmin').classList.add('active');
+    showLoading('Carregando painel...');
+    await Promise.all([renderAdminStats(), renderAdminCalendar(), renderSavedSlots(), renderAllAppts()]);
+    hideLoading();
+  }
+}
+
+// ─── Formatting ────────────────────────────────────────────────
+function formatDate(d) {
+  const [y,m,day] = d.split('-');
+  const months = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  return `${parseInt(day)} de ${months[parseInt(m)-1]} de ${y}`;
+}
+
+function dateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth()+1).padStart(2,'0');
+  const d = String(date.getDate()).padStart(2,'0');
+  return `${y}-${m}-${d}`;
+}
+
+// ─── Calendar render ───────────────────────────────────────────
+async function renderCalendar(containerId, titleId, monthDate, onDayClick, highlightFn) {
+  const months = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  document.getElementById(titleId).textContent = `${months[monthDate.getMonth()]} ${monthDate.getFullYear()}`;
+  const grid = document.getElementById(containerId);
+  grid.innerHTML = '';
+  const firstDay = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1).getDay();
+  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth()+1, 0).getDate();
+  const today = dateKey(new Date());
+  const db = await getDB();
+
+  for (let i = 0; i < firstDay; i++) {
+    const el = document.createElement('div'); el.className = 'cal-day empty'; grid.appendChild(el);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = `${monthDate.getFullYear()}-${String(monthDate.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const el = document.createElement('div');
+    el.className = 'cal-day';
+    el.textContent = d;
+    if (key === today) el.classList.add('today');
+    if (key < today) { el.classList.add('past'); }
+    else {
+      if (highlightFn) highlightFn(el, key, db);
+      else { const slots = db.slots[key] || []; if (slots.length > 0) el.classList.add('has-slots'); }
+      el.addEventListener('click', () => onDayClick(key, el));
+    }
+    if (key === selectedDate && containerId === 'calGrid') el.classList.add('selected');
+    grid.appendChild(el);
+  }
+}
+
+async function renderClientCalendar() {
+  await renderCalendar('calGrid', 'calMonthTitle', currentClientMonth, async (key, el) => {
+    selectedDate = key;
+    document.querySelectorAll('#calGrid .cal-day').forEach(d => d.classList.remove('selected'));
+    el.classList.add('selected');
+    await renderSlots(key);
+    document.getElementById('noSlotsMsg').style.display = 'block';
+  }, (el, key, db) => {
+    const slots = db.slots[key] || [];
+    const bookedSlots = db.appointments.filter(a => a.date === key).map(a => a.time);
+    const available = slots.filter(s => !bookedSlots.includes(s));
+    if (available.length > 0) el.classList.add('has-slots');
+  });
+}
+
+function changeMonth(dir) { currentClientMonth.setMonth(currentClientMonth.getMonth()+dir); renderClientCalendar(); }
+function changeAdminMonth(dir) { currentAdminMonth.setMonth(currentAdminMonth.getMonth()+dir); renderAdminCalendar(); }
+
+async function renderSlots(key) {
+  const db = await getDB();
+  const slots = db.slots[key] || [];
+  const bookedSlots = db.appointments.filter(a => a.date === key).map(a => a.time);
+  const section = document.getElementById('slotSection');
+  const grid = document.getElementById('slotGrid');
+  document.getElementById('selectedDateLabel').textContent = formatDate(key);
+  selectedSlot = null;
+  document.getElementById('btnStep2').style.display = 'none';
+  section.style.display = 'block';
+  if (slots.length === 0) {
+    grid.innerHTML = '<div style="color:var(--gray-400); font-size:13px; padding:1rem 0;">Nenhum horário disponível para esta data.</div>';
+    return;
+  }
+  grid.innerHTML = '';
+  slots.sort().forEach(t => {
+    const isBooked = bookedSlots.includes(t);
+    const el = document.createElement('div');
+    el.className = `slot ${isBooked ? 'booked' : 'available'}`;
+    el.textContent = t;
+    if (!isBooked) {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.slot.available').forEach(s => s.classList.remove('selected'));
+        el.classList.add('selected');
+        selectedSlot = t;
+        document.getElementById('btnStep2').style.display = 'inline-flex';
+      });
+    }
+    grid.appendChild(el);
+  });
+}
+
+// ─── Tipo / Modalidade ─────────────────────────────────────────
+function selectTipo(el, tipo) {
+  document.querySelectorAll('.tipo-opt[data-tipo]').forEach(e => e.classList.remove('selected'));
+  el.classList.add('selected'); selectedTipo = tipo;
+}
+function selectModalidade(el, mod) {
+  document.querySelectorAll('.tipo-opt[data-mod]').forEach(e => e.classList.remove('selected'));
+  el.classList.add('selected'); selectedModalidade = mod;
+}
+
+// ─── Step nav ──────────────────────────────────────────────────
+function goToStep2() {
+  if (!selectedDate || !selectedSlot) { alert('Selecione uma data e horário para continuar.'); return; }
+  document.getElementById('clientStep1').style.display = 'none';
+  document.getElementById('clientStep2').style.display = 'block';
+}
+function backToStep1() {
+  document.getElementById('clientStep2').style.display = 'none';
+  document.getElementById('clientStep1').style.display = 'block';
+}
+
+// ─── Confirm appointment ───────────────────────────────────────
+async function confirmarAgendamento() {
+  const name = document.getElementById('clientName').value.trim();
+  const phone = document.getElementById('clientPhone').value.trim();
+  const cpf = document.getElementById('clientCPF').value.trim();
+  const email = document.getElementById('clientEmail').value.trim();
+  const desc = document.getElementById('clientDesc').value.trim();
+  const err = document.getElementById('clientFormError');
+
+  if (!name || !phone) { err.textContent = 'Por favor, preencha nome e telefone.'; err.classList.add('show'); return; }
+  err.classList.remove('show');
+
+  const btn = document.getElementById('btnConfirm');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+
+  const appointment = {
+    id: Date.now(),
+    date: selectedDate, time: selectedSlot,
+    tipo: selectedTipo, modalidade: selectedModalidade,
+    name, phone, cpf, email, desc,
+    createdAt: new Date().toISOString(), status: 'confirmado'
+  };
+
+  try {
+    if (window._firebaseReady) {
+      await window._fbAddAppt(appointment);
+    } else {
+      const db = JSON.parse(localStorage.getItem('tv_escritorio_db') || '{"slots":{},"appointments":[]}');
+      db.appointments.push(appointment);
+      localStorage.setItem('tv_escritorio_db', JSON.stringify(db));
+    }
+    document.getElementById('confirmDetails').innerHTML = `
+      <div><span>Cliente</span><span>${name}</span></div>
+      <div><span>Data</span><span>${formatDate(selectedDate)}</span></div>
+      <div><span>Horário</span><span>${selectedSlot}</span></div>
+      <div><span>Tipo</span><span>${selectedTipo}</span></div>
+      <div><span>Modalidade</span><span>${selectedModalidade}</span></div>
+      <div><span>Contato</span><span>${phone}</span></div>
+    `;
+    document.getElementById('clientStep2').style.display = 'none';
+    document.getElementById('clientStep3').style.display = 'block';
+  } catch(e) {
+    err.textContent = 'Erro ao salvar. Verifique sua conexão e tente novamente.';
+    err.classList.add('show');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Confirmar Agendamento ✓';
+  }
+}
+
+function novoAgendamento() {
+  selectedDate = null; selectedSlot = null;
+  document.getElementById('clientStep3').style.display = 'none';
+  document.getElementById('clientStep1').style.display = 'block';
+  document.getElementById('slotSection').style.display = 'none';
+  document.getElementById('btnStep2').style.display = 'none';
+  ['clientName','clientPhone','clientCPF','clientEmail','clientDesc'].forEach(id => document.getElementById(id).value = '');
+  renderClientCalendar();
+}
+
+// ─── Hour picker ───────────────────────────────────────────────
+function buildHourPicker() {
+  const picker = document.getElementById('hourPicker');
+  picker.innerHTML = '';
+  const hours = [];
+  for (let h = 7; h <= 18; h++) {
+    hours.push(`${String(h).padStart(2,'0')}:00`);
+    if (h < 18) hours.push(`${String(h).padStart(2,'0')}:30`);
+  }
+  hours.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'slot available'; el.style.fontSize = '12px'; el.textContent = t;
+    el.addEventListener('click', () => {
+      if (newSelectedHours.includes(t)) { newSelectedHours = newSelectedHours.filter(h => h !== t); el.classList.remove('selected'); }
+      else { newSelectedHours.push(t); el.classList.add('selected'); }
+      renderSelectedTags();
+    });
+    picker.appendChild(el);
+  });
+}
+
+function renderSelectedTags() {
+  document.getElementById('selectedSlotTags').innerHTML = newSelectedHours.sort().map(h =>
+    `<div class="tag">${h} <span class="tag-remove" onclick="removeTag('${h}')">×</span></div>`
+  ).join('');
+}
+
+function removeTag(h) {
+  newSelectedHours = newSelectedHours.filter(t => t !== h);
+  document.querySelectorAll('#hourPicker .slot').forEach(el => { if (el.textContent === h) el.classList.remove('selected'); });
+  renderSelectedTags();
+}
+
+// ─── Save slots ────────────────────────────────────────────────
+async function saveSlots() {
+  const dateVal = document.getElementById('newSlotDate').value;
+  const alertEl = document.getElementById('slotSaveAlert');
+  if (!dateVal) { alertEl.textContent = 'Selecione uma data.'; alertEl.className = 'alert alert-error show'; return; }
+  if (newSelectedHours.length === 0) { alertEl.textContent = 'Selecione pelo menos um horário.'; alertEl.className = 'alert alert-error show'; return; }
+
+  const btn = document.getElementById('btnSaveSlots');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+
+  try {
+    const db = await getDB();
+    const existing = db.slots[dateVal] || [];
+    const merged = [...new Set([...existing, ...newSelectedHours])].sort();
+
+    if (window._firebaseReady) {
+      await window._fbSaveSlots(dateVal, merged);
+    } else {
+      db.slots[dateVal] = merged;
+      localStorage.setItem('tv_escritorio_db', JSON.stringify(db));
+    }
+    alertEl.textContent = `✓ ${newSelectedHours.length} horário(s) salvo(s) para ${formatDate(dateVal)}`;
+    alertEl.className = 'alert alert-success show';
+    newSelectedHours = [];
+    document.getElementById('selectedSlotTags').innerHTML = '';
+    buildHourPicker();
+    await renderSavedSlots();
+    setTimeout(() => alertEl.classList.remove('show'), 3000);
+  } catch(e) {
+    alertEl.textContent = 'Erro ao salvar. Tente novamente.';
+    alertEl.className = 'alert alert-error show';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Salvar Horários Disponíveis';
+  }
+}
+
+async function renderSavedSlots() {
+  const db = await getDB();
+  const list = document.getElementById('savedSlotsList');
+  const keys = Object.keys(db.slots).sort();
+  const today = dateKey(new Date());
+  const future = keys.filter(k => k >= today);
+  if (future.length === 0) { list.innerHTML = '<div class="empty-state"><p>Nenhum horário futuro cadastrado</p></div>'; return; }
+  list.innerHTML = future.map(k => {
+    const bookedSlots = db.appointments.filter(a => a.date === k).map(a => a.time);
+    const slots = db.slots[k];
+    const avail = slots.filter(s => !bookedSlots.includes(s)).length;
+    return `<div class="appointment-item">
+      <div class="appt-time">${formatDate(k).substring(0,6)}</div>
+      <div class="appt-info">
+        <div class="appt-name">${formatDate(k)}</div>
+        <div class="appt-detail">${slots.length} horários • ${avail} disponíveis • ${bookedSlots.length} ocupados</div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="deleteSlotDay('${k}')">Remover</button>
+    </div>`;
+  }).join('');
+}
+
+async function deleteSlotDay(key) {
+  if (!confirm(`Remover todos os horários de ${formatDate(key)}?`)) return;
+  if (window._firebaseReady) { await window._fbDeleteSlot(key); }
+  else {
+    const db = JSON.parse(localStorage.getItem('tv_escritorio_db') || '{}');
+    delete db.slots[key];
+    localStorage.setItem('tv_escritorio_db', JSON.stringify(db));
+  }
+  await renderSavedSlots();
+}
+
+// ─── Admin stats ───────────────────────────────────────────────
+async function renderAdminStats() {
+  const db = await getDB();
+  const today = dateKey(new Date());
+  const todayAppts = db.appointments.filter(a => a.date === today);
+  const futureAppts = db.appointments.filter(a => a.date >= today);
+  const thisWeek = db.appointments.filter(a => {
+    const d = new Date(a.date + 'T12:00:00');
+    const diff = (d - new Date()) / 86400000;
+    return diff >= 0 && diff < 7;
+  });
+  document.getElementById('adminStats').innerHTML = `
+    <div class="stat-card gold"><div class="stat-label">Hoje</div><div class="stat-value">${todayAppts.length}</div><div class="stat-sub">consultas marcadas</div></div>
+    <div class="stat-card navy"><div class="stat-label">Esta Semana</div><div class="stat-value">${thisWeek.length}</div><div class="stat-sub">próximos 7 dias</div></div>
+    <div class="stat-card green"><div class="stat-label">Total Futuro</div><div class="stat-value">${futureAppts.length}</div><div class="stat-sub">agendamentos pendentes</div></div>
+  `;
+}
+
+async function renderAdminCalendar() {
+  await renderCalendar('adminCalGrid', 'adminCalTitle', currentAdminMonth, (key, el) => {
+    document.querySelectorAll('#adminCalGrid .cal-day').forEach(d => d.classList.remove('selected'));
+    el.classList.add('selected');
+    renderAdminDay(key);
+  }, (el, key, db) => {
+    if (db.appointments.filter(a => a.date === key).length > 0) el.classList.add('has-slots');
+  });
+}
+
+async function renderAdminDay(key) {
+  const db = await getDB();
+  const appts = db.appointments.filter(a => a.date === key).sort((a,b) => a.time.localeCompare(b.time));
+  document.getElementById('adminDayLabel').textContent = formatDate(key);
+  const list = document.getElementById('adminDayList');
+  if (appts.length === 0) { list.innerHTML = '<div class="empty-state"><div class="icon">🗓️</div><p>Nenhum agendamento nesta data</p></div>'; return; }
+  list.innerHTML = appts.map(a => `
+    <div class="appointment-item">
+      <div class="appt-time">${a.time}</div>
+      <div class="appt-info">
+        <div class="appt-name">${a.name}</div>
+        <div class="appt-detail">${a.tipo} • ${a.modalidade} • ${a.phone}</div>
+        ${a.desc ? `<div class="appt-detail" style="font-style:italic; margin-top:2px;">"${a.desc.substring(0,60)}${a.desc.length>60?'...':''}"</div>` : ''}
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+        <span class="badge badge-green">Confirmado</span>
+        <button class="btn btn-danger btn-sm" onclick="cancelAppt('${a._docId || a.id}')">Cancelar</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function cancelAppt(docId) {
+  if (!confirm('Cancelar este agendamento?')) return;
+  if (window._firebaseReady) { await window._fbDeleteAppt(docId); }
+  else {
+    const db = JSON.parse(localStorage.getItem('tv_escritorio_db') || '{}');
+    db.appointments = db.appointments.filter(a => String(a.id) !== String(docId));
+    localStorage.setItem('tv_escritorio_db', JSON.stringify(db));
+  }
+  await Promise.all([renderAdminStats(), renderAdminCalendar(), renderAllAppts()]);
+}
+
+async function renderAllAppts() {
+  const db = await getDB();
+  const appts = [...db.appointments].sort((a,b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
+  const list = document.getElementById('allApptsList');
+  const today = dateKey(new Date());
+  if (appts.length === 0) { list.innerHTML = '<div class="empty-state"><div class="icon">📋</div><p>Nenhum agendamento registrado</p></div>'; return; }
+  list.innerHTML = appts.map(a => {
+    const isPast = a.date < today;
+    return `<div class="appointment-item" style="${isPast ? 'opacity:0.6;' : ''}">
+      <div class="appt-time" style="${isPast ? 'background:var(--gray-400);' : ''}">${a.time}</div>
+      <div class="appt-info">
+        <div class="appt-name">${a.name} ${isPast ? '<span class="badge badge-gray" style="font-size:10px;">Passado</span>' : ''}</div>
+        <div class="appt-detail">${formatDate(a.date)} • ${a.tipo} • ${a.modalidade}</div>
+        <div class="appt-detail">${a.phone}${a.email ? ' • '+a.email : ''}</div>
+      </div>
+      ${!isPast ? `<button class="btn btn-danger btn-sm" onclick="cancelAppt('${a._docId || a.id}')">Cancelar</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function switchAdminTab(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['agenda','horarios','todos'].forEach(t => document.getElementById(`adminTab-${t}`).style.display = 'none');
+  document.getElementById(`adminTab-${tab}`).style.display = 'block';
+  if (tab === 'todos') await renderAllAppts();
+  if (tab === 'horarios') await renderSavedSlots();
+}
+</script>
+</body>
+</html>
